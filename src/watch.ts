@@ -101,6 +101,7 @@ export class Watcher {
         for (const entry of glob.scanSync({ cwd })) {
           const fullPath = `${cwd}/${entry}`
           if (shouldIgnore(fullPath, this.#opts)) continue
+          if (!this.#isWithinDepth(entry, this.#opts.maxDepth)) continue
           this.#knownFiles.add(fullPath)
           if (!this.#opts.ignoreInitial) {
             initialAdditions.push(fullPath)
