@@ -82,7 +82,7 @@ Creates a watcher and starts scanning immediately. Returns a `Watcher` instance.
 bun-watcher uses **native OS file system events** via `fs.watch()` with `recursive: true`:
 
 1. **Initial scan**: `Bun.Glob("**/*")` discovers existing files for baseline tracking
-2. **File tracking**: All known files are stored in a `Set`
+2. **File tracking**: All known files are stored in a `Map<string, FileStat>` for tracking file metadata
 3. **Native events**: `fs.watch` (backed by kqueue/inotify/ReadDirectoryChangesW) reports file additions, deletions, and modifications in real-time
 4. **Add/unlink detection**: When a `rename` event fires, the file's existence is checked to distinguish creation from deletion
 5. **Debounce**: `change` events are delayed by `delay` ms. If another change happens within the window, the timer resets.

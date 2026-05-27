@@ -219,6 +219,11 @@ export class Watcher {
 
     const check = () => {
       const current = this.#statFile(fullPath)
+      if (current === null) {
+        this.#awaitTimers.delete(fullPath)
+        this.#awaitSnapshots.delete(fullPath)
+        return
+      }
       const previous = this.#awaitSnapshots.get(fullPath)
 
       if (previous && current && current.size === previous.size && current.mtime === previous.mtime) {
@@ -265,7 +270,8 @@ export class Watcher {
 
     const timer = setTimeout(() => {
       this.#debounceTimers.delete(path)
-      const stat = this.#knownFiles.get(path)
+      const stat = this.#opts.alwaysStat ? this.#statFile(path) : null
+      if (stat) this.#knownFiles.set(path, stat)
       if (this.#opts.alwaysStat && stat) {
         this.#emit("change", [path, stat])
         this.#emit("all", ["change", path, stat])
@@ -293,8 +299,9 @@ export class Watcher {
   }
 
   close(): void {
-    this.#emit("close", [])
+    if (this.#closed) return
     this.#closed = true
+    this.#emit("close", [])
     for (const w of this.#fsWatchers) {
       try { w.close() } catch { /* ignore */ }
     }
