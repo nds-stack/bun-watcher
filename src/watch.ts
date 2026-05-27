@@ -23,6 +23,16 @@ function resolveDelay(delay: number): number {
   return delay < 50 ? 50 : delay
 }
 
+function resolveWatchPath(p: string): string {
+  const normalized = p.replace(/\\/g, "/")
+  if (normalized.startsWith("/") || /^[A-Z]:/i.test(normalized)) {
+    return normalized.replace(/\/$/, "")
+  }
+  const cwd = process.cwd().replace(/\\/g, "/").replace(/\/$/, "")
+  const clean = normalized.replace(/^\.\//, "").replace(/\/$/, "")
+  return `${cwd}/${clean}`
+}
+
 function isWithinDepth(relativePath: string, maxDepth: number): boolean {
   if (maxDepth === Infinity) return true
   const parts = relativePath.replace(/\\/g, "/").split("/").filter(Boolean)
@@ -45,7 +55,7 @@ export class Watcher {
   #closed = false
 
   constructor(paths: string | string[], options: WatcherOptions = {}) {
-    this.#paths = Array.isArray(paths) ? paths : [paths]
+    this.#paths = (Array.isArray(paths) ? paths : [paths]).map(resolveWatchPath)
     this.#opts = {
       ignored: options.ignored ?? [],
       ignoreInitial: options.ignoreInitial ?? false,
@@ -77,9 +87,10 @@ export class Watcher {
   }
 
   async start(): Promise<void> {
+    if (this.#started) return
+    this.#started = true
     try {
       await this.#poll()
-      this.#started = true
       this.#emit("ready", [])
       const poll = async () => {
         try {
