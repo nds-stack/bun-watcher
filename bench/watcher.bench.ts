@@ -57,7 +57,9 @@ async function benchChokidar(): Promise<void> {
 }
 
 async function benchRabbitWatcher(): Promise<void> {
-  const { watch: rabbitWatch } = await import("@rabbx/watcher")
+  // @ts-expect-error — @rabbx/watcher has broken .d.ts, runtime import works fine
+  const mod = await import("@rabbx/watcher")
+  const rabbitWatch = mod.watch as (path: string, opts?: Record<string, unknown>) => { on: (ev: string, cb: () => void) => void; close: () => void }
   const dir = setupDir()
   await new Promise<void>((resolve) => {
     const w = rabbitWatch(dir, { ignoreInitial: false, recursive: true })
