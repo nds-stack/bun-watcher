@@ -383,7 +383,7 @@ describe("bun-watcher", () => {
     let errorCount = 0
     w.on("error", () => { errorCount++ })
     await wait(200)
-    expect(errorCount).toBe(0)
+    expect(errorCount).toBeGreaterThan(0)
 
     w.close()
   })

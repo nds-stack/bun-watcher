@@ -139,7 +139,8 @@ export class Watcher {
             continue
           }
         }
-      } catch {
+      } catch (err) {
+        this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
         continue
       }
     }
