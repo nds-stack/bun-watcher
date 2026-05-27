@@ -76,16 +76,25 @@ export class Watcher {
     return this
   }
 
-  start(): void {
-    this.#poll().then(() => {
+  async start(): Promise<void> {
+    try {
+      await this.#poll()
       this.#started = true
       this.#emit("ready", [])
-      this.#pollTimer = setInterval(() => {
-        this.#poll()
-      }, this.#opts.delay)
-    }).catch((err) => {
+      const poll = async () => {
+        try {
+          await this.#poll()
+        } catch (err) {
+          this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
+        }
+        if (!this.#closed) {
+          this.#pollTimer = setTimeout(poll, this.#opts.delay)
+        }
+      }
+      this.#pollTimer = setTimeout(poll, this.#opts.delay)
+    } catch (err) {
       this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
-    })
+    }
   }
 
   async #poll(): Promise<void> {
@@ -191,7 +200,7 @@ export class Watcher {
   close(): void {
     this.#closed = true
     if (this.#pollTimer) {
-      clearInterval(this.#pollTimer)
+      clearTimeout(this.#pollTimer)
       this.#pollTimer = null
     }
     for (const timer of this.#debounceTimers.values()) {

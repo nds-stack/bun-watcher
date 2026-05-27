@@ -1,8 +1,8 @@
 import { watch as bunWatch } from "../src/index.ts"
-import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-const iterations = 100
+const iterations = 500
 
 function setupDir(): string {
   const dir = mkdtempSync("bun-watcher-bench-")
@@ -13,14 +13,14 @@ function setupDir(): string {
 }
 
 function format(n: number): string {
-  if (n > 1_000_000) return `${(n / 1_000_000).toFixed(1)}M ops/s`
-  if (n > 1_000) return `${(n / 1_000).toFixed(0)}K ops/s`
-  return `${n} ops/s`
+  if (n > 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n > 1_000) return `${(n / 1_000).toFixed(0)}K`
+  return `${n}`
 }
 
 type BenchResult = { name: string; ops: number }
 
-async function runBench(label: string, fn: () => Promise<void>): Promise<number> {
+async function runBench(fn: () => Promise<void>): Promise<number> {
   await fn()
   const start = performance.now()
   await fn()
@@ -30,69 +30,64 @@ async function runBench(label: string, fn: () => Promise<void>): Promise<number>
 
 const results: BenchResult[] = []
 
-// --- Initial scan (existing files) ---
-async function benchInitialScan() {
+// --- Initial scan benchmarks ---
+
+async function benchBunWatcher(): Promise<void> {
   const dir = setupDir()
   const w = bunWatch(dir, { ignoreInitial: false, delay: 100 })
   await new Promise<void>((resolve) => w.on("ready", () => resolve()))
   w.close()
   rmSync(dir, { recursive: true, force: true })
 }
+
+async function benchChokidar(): Promise<void> {
+  const { watch: chokidarWatch } = await import("chokidar")
+  const dir = setupDir()
+  await new Promise<void>((resolve, reject) => {
+    const w = chokidarWatch(dir, { ignoreInitial: false })
+    w.on("ready", () => {
+      w.close()
+      resolve()
+    })
+    w.on("error", (err) => reject(err))
+  })
+  rmSync(dir, { recursive: true, force: true })
+}
+
+async function benchNative(): Promise<void> {
+  const dir = setupDir()
+  const glob = new Bun.Glob("**/*")
+  for await (const entry of glob.scan({ cwd: dir, absolute: true })) {
+    const file = Bun.file(entry)
+    const exists = await file.exists()
+    if (!exists) continue
+    await file.stat()
+  }
+  rmSync(dir, { recursive: true, force: true })
+}
+
 results.push({
-  name: "bun-watcher initial scan (100 files)",
-  ops: await runBench("initial scan", benchInitialScan),
+  name: "bun-watcher initial scan",
+  ops: await runBench(benchBunWatcher),
+})
+results.push({
+  name: "chokidar initial scan",
+  ops: await runBench(benchChokidar),
+})
+results.push({
+  name: "Bun.Glob native scan",
+  ops: await runBench(benchNative),
 })
 
-// --- Add file latency ---
-async function benchAddLatency() {
-  const dir = mkdtempSync("bun-watcher-bl-")
-  const w = bunWatch(dir, { ignoreInitial: true, delay: 50 })
-  await new Promise<void>((resolve) => w.on("ready", () => resolve()))
-  const start = performance.now()
-  writeFileSync(join(dir, "bench.txt"), "hello")
-  await new Promise<void>((resolve) => w.on("add", () => resolve()))
-  const elapsed = performance.now() - start
-  w.close()
-  rmSync(dir, { recursive: true, force: true })
-  return elapsed
-}
-// Single test for add latency
-;(async () => {
-  const elapsed = await benchAddLatency()
-  console.log(`  ${"bun-watcher add latency".padEnd(55)} ${elapsed.toFixed(1).padStart(10)} ms`)
-})()
-
-// --- Change file latency ---
-async function benchChangeLatency() {
-  const dir = mkdtempSync("bun-watcher-bl-")
-  const f = join(dir, "bench.txt")
-  writeFileSync(f, "initial")
-  const w = bunWatch(dir, { ignoreInitial: true, delay: 50 })
-  await new Promise<void>((resolve) => w.on("ready", () => resolve()))
-  await new Promise((r) => setTimeout(r, 100))
-  const start = performance.now()
-  writeFileSync(f, "modified")
-  await new Promise<void>((resolve) => w.on("change", () => resolve()))
-  const elapsed = performance.now() - start
-  w.close()
-  rmSync(dir, { recursive: true, force: true })
-  return elapsed
-}
-;(async () => {
-  const elapsed = await benchChangeLatency()
-  console.log(`  ${"bun-watcher change latency".padEnd(55)} ${elapsed.toFixed(1).padStart(10)} ms`)
-})()
-
-// --- Print results ---
+// --- Print results table ---
 const pad = (s: string, n: number) => s.padEnd(n)
-const opPad = results.reduce((m, r) => Math.max(m, r.name.length), 0)
+const opPad = Math.max(...results.map((r) => r.name.length))
 
 console.log("\n--- bun-watcher Benchmark ---")
 console.log(`Bun ${Bun.version}, ${iterations} files`)
 console.log("")
-console.log(`${pad("Operation", opPad + 2)} | ${pad("Throughput", 14)}`)
-console.log(`${"-".repeat(opPad + 2)}-|-${"-".repeat(14)}`)
+console.log(`${pad("Operation", opPad + 2)} | ${pad("Throughput", 12)}`)
+console.log(`${"-".repeat(opPad + 2)}-|-${"-".repeat(12)}`)
 for (const r of results) {
-  console.log(`${pad(r.name, opPad + 2)} | ${pad(format(r.ops), 14)}`)
+  console.log(`${pad(r.name, opPad + 2)} | ${pad(format(r.ops), 12)} ops/s`)
 }
-console.log("")
