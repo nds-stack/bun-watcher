@@ -52,6 +52,7 @@ export class Watcher {
   readonly #debounceTimers = new Map<string, Timer>()
   #pollTimer: Timer | null = null
   #started = false
+  #initialScanDone = false
   #closed = false
 
   constructor(paths: string | string[], options: WatcherOptions = {}) {
@@ -91,6 +92,7 @@ export class Watcher {
     this.#started = true
     try {
       await this.#poll()
+      this.#initialScanDone = true
       this.#emit("ready", [])
       const poll = async () => {
         try {
@@ -145,7 +147,7 @@ export class Watcher {
     for (const [path, info] of current) {
       if (!this.#files.has(path)) {
         this.#files.set(path, info)
-        if (this.#started || !this.#opts.ignoreInitial) {
+        if (!this.#opts.ignoreInitial || this.#initialScanDone) {
           this.#emit("add", [path])
           this.#emit("all", ["add", path])
         }
