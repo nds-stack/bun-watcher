@@ -21,4 +21,5 @@ logs
 *.swo
 .DS_Store
 *.zip
+bun-watcher-*
 bench/competitors/
