@@ -49,7 +49,7 @@ Creates a watcher and starts scanning immediately. Returns a `Watcher` instance.
 | `options.ignored` | `(string \| RegExp)[]` | `[]` | Ignore patterns. Strings match if path includes them; RegExp tests the path. |
 | `options.ignoreInitial` | `boolean` | `false` | If `true`, skip `add` events for files that exist at watch start. |
 | `options.recursive` | `boolean` | `true` | Watch subdirectories recursively. |
-| `options.delay` | `number` | `100` | Debounce delay in ms (clamped to minimum 50). |
+| `options.delay` | `number` | `100` | Debounce delay in ms for coalescing rapid `change` events. Minimum 0 (no debounce). |
 | `options.maxDepth` | `number` | `Infinity` | Maximum directory depth to scan. |
 | `options.ignoreBinary` | `boolean` | `true` | Skip files with binary extensions (images, videos, archives, binaries, etc.). |
 

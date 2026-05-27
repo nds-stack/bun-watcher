@@ -46,7 +46,7 @@ function shouldIgnore(filePath: string, opts: Required<WatcherOptions>): boolean
 export class Watcher {
   readonly #paths: string[]
   readonly #opts: Required<WatcherOptions>
-  readonly #listeners = new Map<string, Set<(...args: any[]) => void>>()
+  readonly #listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   readonly #debounceTimers = new Map<string, Timer>()
   readonly #fsWatchers: FSWatcher[] = []
   readonly #knownFiles = new Set<string>()
@@ -69,6 +69,7 @@ export class Watcher {
   on(event: "change", handler: (path: string) => void): this
   on(event: "unlink", handler: (path: string) => void): this
   on(event: "ready", handler: () => void): this
+  on(event: "close", handler: () => void): this
   on(event: "error", handler: (err: Error) => void): this
   on(event: string, handler: (...args: any[]) => void): this
   on(event: string, handler: (...args: any[]) => void): this {
@@ -91,7 +92,6 @@ export class Watcher {
   async start(): Promise<void> {
     if (this.#closed) return
 
-    // Initial scan: list existing files
     let initialAdditions: string[] = []
     try {
       for (const watchPath of this.#paths) {
@@ -112,9 +112,6 @@ export class Watcher {
       this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
     }
 
-    // Setup native fs.watch first, then emit "ready".
-    // fs.watch setup is OS-native via kqueue/inotify/ReadDirectoryChangesW.
-    // On Windows this can take ~24ms; on macOS/Linux it's <1ms.
     try {
       for (const watchPath of this.#paths) {
         const w = fsWatch(watchPath, { recursive: this.#opts.recursive }, (event, filename) => {
@@ -155,8 +152,6 @@ export class Watcher {
       this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
     }
 
-    // Defer initial add events + "ready" to microtask so user
-    // can register handlers after watch() returns.
     queueMicrotask(() => {
       for (const f of initialAdditions) {
         this.#emit("add", [f])
@@ -200,6 +195,7 @@ export class Watcher {
   }
 
   close(): void {
+    this.#emit("close", [])
     this.#closed = true
     for (const w of this.#fsWatchers) {
       try { w.close() } catch { /* ignore */ }
