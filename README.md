@@ -116,7 +116,7 @@ w.on("error", (err) => {
 - **Initial scan overhead**: `Bun.Glob("**/*")` runs once at start to discover existing files. For directories with >10K files, use `ignoreInitial: true` to skip initial events.
 - **Symlinks**: Symlinks are not followed. Only regular files are tracked.
 - **Atomic writes**: Writes that replace a file atomically (write to temp then rename) are detected as an unlink of the old file + add of the new file.
-- **No filesystem metadata**: Only file path events are reported. No stat info (size, mtime) is provided in events.
+- **No stat info by default**: Without `alwaysStat: true`, only file path events are reported. Enable `alwaysStat` to receive `{ size, mtime }` in `add`/`change` events.
 - **Cross-platform semantics**: Different OS kernels report events slightly differently. `fs.watch`'s `rename` event may fire for both creates and deletes — the watcher uses an internal `Set` to distinguish between `add` and `unlink`.
 
 ---
