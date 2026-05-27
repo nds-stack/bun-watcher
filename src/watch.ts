@@ -1,4 +1,4 @@
-import type { WatcherOptions } from "./types.ts"
+import type { WatcherOptions } from "./types.js"
 
 const BINARY_EXTS = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".ico", ".bmp", ".webp", ".avif",
