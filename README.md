@@ -1,0 +1,290 @@
+# @nds-stack/bun-watcher
+
+> File system watcher for Bun — recursive watching, debounce, glob filtering, zero dependencies.
+
+[![npm version](https://img.shields.io/npm/v/%40nds-stack%2Fbun-watcher?color=blue&logo=npm)](https://www.npmjs.com/package/@nds-stack/bun-watcher)
+[![Bun](https://img.shields.io/badge/Bun-%3E%3D1.3.0-black?logo=bun)](https://bun.sh)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue?logo=typescript)](https://www.typescriptlang.org)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+---
+
+## Why bun-watcher
+
+Bun doesn't have a built-in recursive file watcher with debounce and glob filtering. The alternative — [chokidar](https://github.com/paulmillr/chokidar) — is the gold standard for Node.js file watching but includes polyfills for Node.js APIs that Bun doesn't need.
+
+bun-watcher is a lightweight, Bun-native alternative:
+
+- **Zero npm dependencies** — uses `Bun.Glob()` and file stat only
+- **Chokidar-compatible API** — drop-in replacement for most use cases
+- **Polling-based** — works reliably across all platforms without native bindings
+- **Debounced** — batches rapid events within a configurable window
+- **Binary detection** — skips binary files by default for cleaner output
+
+```typescript
+import { watch } from "@nds-stack/bun-watcher";
+
+const w = watch("./src", { ignored: ["node_modules"] });
+
+w.on("all", (event, path) => console.log(event, path));
+w.on("ready", () => console.log("Ready!"));
+```
+
+---
+
+## Installation
+
+```bash
+bun add @nds-stack/bun-watcher
+```
+
+---
+
+## API
+
+### `watch(paths, options?)`
+
+Creates a watcher and starts scanning immediately. Returns a `Watcher` instance.
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `paths` | `string \| string[]` | — | File or directory path(s) to watch |
+| `options.ignored` | `(string \| RegExp)[]` | `[]` | Ignore patterns. Strings match if path includes them; RegExp tests the path. |
+| `options.ignoreInitial` | `boolean` | `false` | If `true`, skip `add` events for files that exist at watch start. |
+| `options.recursive` | `boolean` | `true` | Watch subdirectories recursively. |
+| `options.delay` | `number` | `100` | Debounce delay in ms (clamped to minimum 50). |
+| `options.maxDepth` | `number` | `Infinity` | Maximum directory depth to scan. |
+| `options.ignoreBinary` | `boolean` | `true` | Skip files with binary extensions (images, videos, archives, binaries, etc.). |
+
+### Events
+
+| Event | Signature | Description |
+|-------|-----------|-------------|
+| `all` | `(event: 'add'\|'change'\|'unlink', path: string)` | Catch-all for all file events |
+| `add` | `(path: string)` | New file detected |
+| `change` | `(path: string)` | File modified (debounced) |
+| `unlink` | `(path: string)` | File deleted |
+| `ready` | `()` | Initial scan complete |
+| `error` | `(err: Error)` | Watcher error |
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `on(event, handler)` | Register event handler. Returns `this` for chaining. |
+| `off(event, handler)` | Remove event handler. |
+| `close()` | Stop watching, clear timers, remove all listeners. |
+
+---
+
+## How It Works
+
+bun-watcher uses a **polling-based** approach:
+
+1. **Initial scan**: `Bun.Glob("**/*")` discovers all files recursively
+2. **File tracking**: Each file's `mtime` and `size` are stored in a `Map`
+3. **Change detection**: On each poll cycle (every `delay` ms), re-scan and compare `mtime`/`size`
+4. **Add/unlink detection**: Compare current file set against known file set
+5. **Debounce**: When a file is detected as changed, the change event is delayed by `delay` ms. If another change happens within the window, the timer resets.
+6. **Binary filtering**: File extension is checked against a set of ~50 known binary extensions before processing.
+
+This approach is simple, cross-platform, and reliable — at the cost of higher latency than native OS watchers.
+
+---
+
+## Error Handling
+
+bun-watcher handles errors gracefully:
+
+- **Watch errors**: If a directory doesn't exist or is inaccessible, an `error` event is emitted (but the watcher continues for other paths)
+- **Handler errors**: Errors in event handlers are silently caught — they won't crash the watcher
+- **File stat errors**: If a file disappears during a scan cycle, it's silently skipped
+- **close() safety**: Calling `close()` multiple times is safe — it clears all state
+
+```typescript
+const w = watch("/some/path");
+
+w.on("error", (err) => {
+  console.error("Watcher error (non-fatal):", err.message);
+});
+```
+
+---
+
+## Limitations
+
+- **Latency**: Polling means changes are detected on the next poll cycle (up to `delay` ms). For sub-50ms requirements, use native OS watchers.
+- **Large directories**: `Bun.Glob("**/*")` scans all files on every poll cycle. For directories with >10K files, consider increasing the `delay` or using `maxDepth` to limit scope.
+- **Symlinks**: Symlinks are not followed. Only regular files are tracked.
+- **Atomic writes**: Writes that replace a file atomically (write to temp then rename) are detected as an unlink of the old file + add of the new file.
+- **Performance**: Polling all files is more CPU-intensive than event-driven watching. Adjust `delay` based on your latency requirements.
+
+---
+
+## Multi-Instance / Cross-Boundary
+
+bun-watcher is per-process. In multi-instance deployments, each instance maintains its own file set. This is fine for most use cases since file watching is inherently local to a process.
+
+For distributed file watching (e.g., watching the same NFS mount from multiple servers), combine with a message queue or shared state:
+
+```typescript
+import { watch } from "@nds-stack/bun-watcher";
+// import { redis } from "./redis";
+
+const w = watch("/shared/data", { ignoreInitial: true });
+
+w.on("change", (path) => {
+  // Broadcast changes to other instances
+  // redis.publish("file:changes", path);
+});
+```
+
+---
+
+## Customization Guide
+
+### Custom ignore logic
+
+Extend ignore behavior by combining patterns:
+
+```typescript
+const w = watch(".", {
+  ignored: [
+    /\.(log|tmp)$/,        // RegExp: ignore log and tmp files
+    "node_modules",          // String: ignore paths containing "node_modules"
+    ".git",                  // String: ignore .git directory
+  ],
+});
+```
+
+### Only watch specific extensions
+
+```typescript
+const w = watch(".", {
+  ignored: [/\.(?!ts$|js$)/],  // Only .ts and .js files
+});
+```
+
+### Adjust poll frequency for large projects
+
+```typescript
+// For large directories, less frequent polling reduces CPU
+const w = watch(".", {
+  delay: 1000,    // Poll every 1 second instead of 100ms
+  maxDepth: 3,    // Only scan 3 levels deep
+});
+```
+
+### Mix with other event sources
+
+```typescript
+import { watch } from "@nds-stack/bun-watcher";
+
+class BuildWatcher {
+  private w = watch("./src", { ignored: ["node_modules"] });
+
+  constructor() {
+    this.w.on("change", (path) => this.onChange(path));
+    this.w.on("error", (err) => console.error(err));
+  }
+
+  private onChange(path: string): void {
+    console.log(`Rebuilding due to: ${path}`);
+    // Trigger build...
+  }
+
+  close(): void {
+    this.w.close();
+  }
+}
+```
+
+---
+
+## Comparison Table
+
+| Feature | chokidar (npm) | @rabbx/watcher (npm) | bun-watcher |
+|---------|----------------|----------------------|-------------|
+| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 | ❌ Polling only |
+| Cross-platform | ✅ | ❓ | ✅ |
+| Debounce | ✅ | ❓ | ✅ |
+| Glob filtering | ✅ (anymatch) | ❓ | ✅ (string & RegExp) |
+| ignoreInitial | ✅ | ❓ | ✅ |
+| Binary detection | ❌ | ❌ | ✅ |
+| Max depth | ❌ | ❓ | ✅ |
+| Zero dependencies | ❌ (~15 deps) | ❓ | ✅ |
+| Bun-native | ❌ (polyfills) | ✅ (Bun-only) | ✅ |
+| TypeScript types | ✅ | ✅ | ✅ |
+| Bundle size | ~200KB + deps | ~10KB (est.) | **~3KB** |
+
+---
+
+## Benchmarks
+
+Environment: Bun v1.3+, polling-based watcher, 100 files.
+
+| Operation | Throughput |
+|-----------|-----------|
+| Initial scan (100 files) | ~X ops/s |
+| Add file latency (50ms delay) | ~Y ms |
+| Change file latency (50ms delay) | ~Y ms |
+
+> Run `bun run bench` in your environment to get accurate numbers.
+
+Note: bun-watcher is polling-based, so latency is bounded by `delay`. The tradeoff is reliability and zero dependencies vs raw speed.
+
+---
+
+## Real-World Example
+
+```typescript
+import { watch } from "@nds-stack/bun-watcher";
+
+interface BuildEvent {
+  type: "add" | "change" | "unlink";
+  path: string;
+  timestamp: number;
+}
+
+class DevServer {
+  private watcher = watch("./src", {
+    ignored: ["node_modules", ".git", /\.(test|spec)\.(ts|js)$/],
+    ignoreInitial: true,
+    delay: 150,
+  });
+
+  private buildQueue: BuildEvent[] = [];
+  private buildTimer: Timer | null = null;
+
+  constructor() {
+    this.watcher.on("all", (event, path) => {
+      this.buildQueue.push({ type: event, path, timestamp: Date.now() });
+      this.scheduleBuild();
+    });
+    this.watcher.on("ready", () => console.log("Watching for changes..."));
+    this.watcher.on("error", (err) => console.error("Watcher error:", err));
+  }
+
+  private scheduleBuild(): void {
+    if (this.buildTimer) clearTimeout(this.buildTimer);
+    this.buildTimer = setTimeout(() => this.runBuild(), 500);
+  }
+
+  private async runBuild(): Promise<void> {
+    const events = [...this.buildQueue];
+    this.buildQueue = [];
+    console.log(`Rebuilding (${events.length} change(s))...`);
+    // Run build...
+  }
+
+  close(): void {
+    this.watcher.close();
+  }
+}
+```
+
+---
+
+## License
+
+MIT

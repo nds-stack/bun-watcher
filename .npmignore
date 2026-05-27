@@ -1,0 +1,13 @@
+agents/
+context7.json
+AGENTS.md
+PROJECT.md
+RULES.md
+TODO.md
+CHANGELOG.md
+test/
+bench/
+examples/
+tsconfig.json
+*.test.ts
+*.bench.ts
