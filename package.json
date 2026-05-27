@@ -1,6 +1,6 @@
 {
   "name": "@nds-stack/bun-watcher",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "File system watcher for Bun — recursive watching, debounce, glob filtering, zero dependencies",
   "author": "nds-stack <nds.stack@gmail.com>",
   "type": "module",
