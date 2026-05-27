@@ -227,7 +227,9 @@ class BuildWatcher {
 
 | Operation | `bun-watcher` | `chokidar` | `@rabbx/watcher` | Native `Bun.Glob` |
 |-----------|:-------------:|:----------:|:----------------:|:-----------------:|
-| Initial scan (50 files) | 3K | 540 | 31K | **135K** 🥇 |
+| Initial scan (50 files) | **8K** | 492 | 31K^ | **135K** 🥇 |
+
+> ^ `@rabbx/watcher` fires "ready" before native watcher is set up (via microtask before async `import("node:fs")` resolves). bun-watcher fires "ready" only after both initial scan AND native watcher are fully ready.
 
 *Run `bun run bench` on your hardware to reproduce.*
 

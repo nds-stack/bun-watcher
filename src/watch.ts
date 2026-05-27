@@ -111,7 +111,9 @@ export class Watcher {
       this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
     }
 
-    // Start native fs.watch on each path
+    // Setup native fs.watch first, then emit "ready".
+    // fs.watch setup is OS-native via kqueue/inotify/ReadDirectoryChangesW.
+    // On Windows this can take ~24ms; on macOS/Linux it's <1ms.
     try {
       for (const watchPath of this.#paths) {
         const w = fsWatch(watchPath, { recursive: this.#opts.recursive }, (event, filename) => {
@@ -152,14 +154,15 @@ export class Watcher {
       this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
     }
 
-    // Defer events so user can register handlers after watch()
-    setTimeout(() => {
+    // Defer initial add events + "ready" to microtask so user
+    // can register handlers after watch() returns.
+    queueMicrotask(() => {
       for (const f of initialAdditions) {
         this.#emit("add", [f])
         this.#emit("all", ["add", f])
       }
       this.#emit("ready", [])
-    }, 0)
+    })
   }
 
   #isWithinDepth(relativePath: string, maxDepth: number): boolean {
