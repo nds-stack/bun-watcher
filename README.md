@@ -52,15 +52,18 @@ Creates a watcher and starts scanning immediately. Returns a `Watcher` instance.
 | `options.delay` | `number` | `100` | Debounce delay in ms for coalescing rapid `change` events. Minimum 0 (no debounce). |
 | `options.maxDepth` | `number` | `Infinity` | Maximum directory depth to scan. |
 | `options.ignoreBinary` | `boolean` | `true` | Skip files with binary extensions (images, videos, archives, binaries, etc.). |
+| `options.followSymlinks` | `boolean` | `false` | Follow symbolic links when scanning. |
+| `options.alwaysStat` | `boolean` | `false` | Include `{ size, mtime }` in `add` and `change` events. |
+| `options.awaitWriteFinish` | `boolean \| object` | `false` | Wait for file writes to settle before emitting `change`. Pass `true` or `{ stabilityThreshold: 500, pollInterval: 100 }`. |
 
 ### Events
 
 | Event | Signature | Description |
 |-------|-----------|-------------|
-| `all` | `(event: 'add'\|'change'\|'unlink', path: string)` | Catch-all for all file events |
-| `add` | `(path: string)` | New file detected |
-| `change` | `(path: string)` | File modified (debounced) |
-| `unlink` | `(path: string)` | File deleted |
+| `all` | `(event, path, stat?)` | Catch-all. `stat` provided when `alwaysStat: true`. |
+| `add` | `(path, stat?)` | New file detected. `stat` provided when `alwaysStat: true`. |
+| `change` | `(path, stat?)` | File modified (debounced). `stat` provided when `alwaysStat: true`. |
+| `unlink` | `(path)` | File deleted |
 | `ready` | `()` | Initial scan complete |
 | `error` | `(err: Error)` | Watcher error |
 
