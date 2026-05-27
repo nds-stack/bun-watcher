@@ -7,7 +7,6 @@ coverage
 *.md
 !README.md
 !CHANGELOG.md
-agents/
 logs
 *.log
 .env
