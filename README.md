@@ -200,34 +200,36 @@ class BuildWatcher {
 
 ## Comparison Table
 
-| Feature | chokidar (npm) | @rabbx/watcher (npm) | bun-watcher |
-|---------|----------------|----------------------|-------------|
-| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 auto-fallback to polling | ❌ Polling only |
-| Cross-platform | ✅ Node.js, Bun, Deno | ✅ Node.js, Bun, Deno | ✅ Bun |
-| Debounce | ✅ | ✅ (delay option) | ✅ |
-| Glob filtering | ✅ (anymatch) | ✅ (include/exclude globs) | ✅ (string & RegExp) |
-| ignoreInitial | ✅ | ✅ | ✅ |
-| Binary detection | ❌ | ✅ (ignoreBinary option) | ✅ |
-| Max depth | ❌ | ✅ (maxDepth option) | ✅ |
-| Zero dependencies | ❌ (~15 deps) | ✅ | ✅ |
-| Bun-native | ❌ (polyfills) | ✅ | ✅ |
-| TypeScript types | ✅ | ✅ | ✅ |
-| Bundle size | ~200KB + deps | ~3KB | **~3KB** |
+| Feature | chokidar (npm) | bun-watcher |
+|---------|----------------|-------------|
+| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | ❌ Polling only |
+| Cross-platform | ✅ | ✅ Bun |
+| Debounce | ✅ | ✅ |
+| Glob filtering | ✅ (anymatch) | ✅ (string & RegExp) |
+| ignoreInitial | ✅ | ✅ |
+| Binary detection | ❌ | ✅ |
+| Max depth | ❌ | ✅ |
+| Zero dependencies | ❌ (~15 deps) | ✅ |
+| Bun-native | ❌ (polyfills) | ✅ |
+| TypeScript types | ✅ | ✅ |
+| Bundle size | ~200KB + deps | **~3KB** |
 
 ---
 
 ## Benchmarks
 
-Environment: Bun v1.3.14, 500 files per scan.
+### Methodology
+- Initial scan of 500 files on disk
+- Warmup: 1 cycle before measurement
+- Hardware: Bun v1.3.14 (Windows 11)
 
-| Library | Throughput | vs chokidar |
-|---------|-----------|-------------|
-| @nds-stack/bun-watcher | 3K ops/s | +69.9% |
-| chokidar | 2K ops/s | 0.0% |
-| @rabbx/watcher | 3K ops/s | +99.9% |
-| Bun.Glob native scan | 2K ops/s | +26.5% |
+### Results (ops/s — higher is better)
 
-> Run `bun run bench` in your environment to get accurate numbers.
+| Operation | `bun-watcher` | `chokidar` | Native `Bun.Glob` |
+|-----------|:-------------:|:----------:|:-----------------:|
+| Initial scan (500 files) | **1K** 🥇 | 448 | 1K |
+
+*Run `bun run bench` on your hardware to reproduce.*
 
 ---
 

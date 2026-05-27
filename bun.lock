@@ -5,15 +5,12 @@
     "": {
       "name": "@nds-stack/bun-watcher",
       "devDependencies": {
-        "@rabbx/watcher": "^1.2.0",
         "@types/bun": "latest",
         "chokidar": "^4.0.0",
       },
     },
   },
   "packages": {
-    "@rabbx/watcher": ["@rabbx/watcher@1.2.0", "", {}, "sha512-o0i2hdfCbV+xSOBnrM2HbCWs7aagdBJr/6LpHrBfFik/5XXSbjheDShXpCMTbA+3UiImF9PlSItoCGpp3e3LZA=="],
-
     "@types/bun": ["@types/bun@1.3.14", "", { "dependencies": { "bun-types": "1.3.14" } }, "sha512-h1hFqFVcvAvD9j9K7ZW7vd82aSA+rTdznZa+5bwvCwqSB1jmmfLcbIWhOLx1/+boy/xmjgCs/OMUL8hRJSmnPw=="],
 
     "@types/node": ["@types/node@25.9.1", "", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, "sha512-xfrlY7UD5rMJk3ZVJP8BNzS28J36YJg+xp+LPXV1TdWxr8uMH5A860QNxYDGQe/ylDSgjxE52Q9VnO7p75tJxg=="],

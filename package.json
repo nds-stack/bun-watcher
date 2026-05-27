@@ -37,7 +37,6 @@
     "access": "public"
   },
   "devDependencies": {
-    "@rabbx/watcher": "^1.2.0",
     "@types/bun": "latest",
     "chokidar": "^4.0.0"
   },
