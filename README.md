@@ -12,9 +12,9 @@ Bun doesn't have a built-in recursive file watcher with debounce and glob filter
 
 bun-watcher is a lightweight, Bun-native alternative:
 
-- **Zero npm dependencies** — uses `Bun.Glob()` and file stat only
+- **Zero npm dependencies** — uses Bun's native `fs.watch()` with recursive support
 - **Chokidar-compatible API** — drop-in replacement for most use cases
-- **Polling-based** — works reliably across all platforms without native bindings
+- **Native OS events** — uses kqueue/inotify/ReadDirectoryChangesW, no polling
 - **Debounced** — batches rapid events within a configurable window
 - **Binary detection** — skips binary files by default for cleaner output
 
@@ -76,16 +76,16 @@ Creates a watcher and starts scanning immediately. Returns a `Watcher` instance.
 
 ## How It Works
 
-bun-watcher uses a **polling-based** approach:
+bun-watcher uses **native OS file system events** via `fs.watch()` with `recursive: true`:
 
-1. **Initial scan**: `Bun.Glob("**/*")` discovers all files recursively
-2. **File tracking**: Each file's `mtime` and `size` are stored in a `Map`
-3. **Change detection**: On each poll cycle (every `delay` ms), re-scan and compare `mtime`/`size`
-4. **Add/unlink detection**: Compare current file set against known file set
-5. **Debounce**: When a file is detected as changed, the change event is delayed by `delay` ms. If another change happens within the window, the timer resets.
+1. **Initial scan**: `Bun.Glob("**/*")` discovers existing files for baseline tracking
+2. **File tracking**: All known files are stored in a `Set`
+3. **Native events**: `fs.watch` (backed by kqueue/inotify/ReadDirectoryChangesW) reports file additions, deletions, and modifications in real-time
+4. **Add/unlink detection**: When a `rename` event fires, the file's existence is checked to distinguish creation from deletion
+5. **Debounce**: `change` events are delayed by `delay` ms. If another change happens within the window, the timer resets.
 6. **Binary filtering**: File extension is checked against a set of ~50 known binary extensions before processing.
 
-This approach is simple, cross-platform, and reliable — at the cost of higher latency than native OS watchers.
+This approach is fast, CPU-efficient, and cross-platform — zero overhead when no files are changing.
 
 ---
 
@@ -202,7 +202,7 @@ class BuildWatcher {
 
 | Feature | chokidar (npm) | @rabbx/watcher (npm) | bun-watcher |
 |---------|----------------|----------------------|-------------|
-| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 auto-fallback | ❌ Polling only |
+| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 auto-fallback | ✅ kqueue, inotify, ReadDirectoryChangesW |
 | Cross-platform | ✅ Node.js, Bun, Deno | ✅ Node.js, Bun, Deno | ✅ Bun |
 | Debounce | ✅ | ✅ | ✅ |
 | Glob filtering | ✅ (anymatch) | ✅ (include/exclude) | ✅ (string & RegExp) |
@@ -227,7 +227,7 @@ class BuildWatcher {
 
 | Operation | `bun-watcher` | `chokidar` | `@rabbx/watcher` | Native `Bun.Glob` |
 |-----------|:-------------:|:----------:|:----------------:|:-----------------:|
-| Initial scan (50 files) | 1K | 528 | 31K | **62K** 🥇 |
+| Initial scan (50 files) | 3K | 540 | 31K | **135K** 🥇 |
 
 *Run `bun run bench` on your hardware to reproduce.*
 
