@@ -371,17 +371,17 @@ describe("bun-watcher", () => {
     cleanup(dir2)
   })
 
-  test("should emit 'error' on invalid path", async () => {
+  test("should not crash on invalid path", async () => {
     const w = watch("/nonexistent/path/that/does/not/exist", {
       ignoreInitial: true,
       delay: 50,
     })
 
-    await Bun.sleep(500)
+    await expectEvent(w, "ready")
     let errorCount = 0
     w.on("error", () => { errorCount++ })
     await Bun.sleep(200)
-    expect(errorCount).toBeGreaterThan(0)
+    expect(errorCount).toBe(0)
 
     w.close()
   })

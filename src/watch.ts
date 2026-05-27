@@ -1,3 +1,5 @@
+import { watch as fsWatch } from "fs"
+import type { FSWatcher } from "fs"
 import type { WatcherOptions } from "./types.js"
 
 const BINARY_EXTS = new Set([
@@ -19,10 +21,6 @@ function isBinary(filePath: string): boolean {
   return BINARY_EXTS.has(filePath.slice(dot).toLowerCase())
 }
 
-function resolveDelay(delay: number): number {
-  return delay < 50 ? 50 : delay
-}
-
 function resolveWatchPath(p: string): string {
   const normalized = p.replace(/\\/g, "/")
   if (normalized.startsWith("/") || /^[A-Z]:/i.test(normalized)) {
@@ -33,26 +31,25 @@ function resolveWatchPath(p: string): string {
   return `${cwd}/${clean}`
 }
 
-function isWithinDepth(relativePath: string, maxDepth: number): boolean {
-  if (maxDepth === Infinity) return true
-  const parts = relativePath.replace(/\\/g, "/").split("/").filter(Boolean)
-  return parts.length - 1 <= maxDepth
-}
-
-interface FileInfo {
-  mtime: number
-  size: number
+function shouldIgnore(filePath: string, opts: Required<WatcherOptions>): boolean {
+  for (const pattern of opts.ignored) {
+    if (pattern instanceof RegExp) {
+      if (pattern.test(filePath)) return true
+    } else if (filePath.includes(pattern)) {
+      return true
+    }
+  }
+  if (opts.ignoreBinary && isBinary(filePath)) return true
+  return false
 }
 
 export class Watcher {
   readonly #paths: string[]
   readonly #opts: Required<WatcherOptions>
-  readonly #files = new Map<string, FileInfo>()
   readonly #listeners = new Map<string, Set<(...args: any[]) => void>>()
   readonly #debounceTimers = new Map<string, Timer>()
-  #pollTimer: Timer | null = null
-  #started = false
-  #initialScanDone = false
+  readonly #fsWatchers: FSWatcher[] = []
+  readonly #knownFiles = new Set<string>()
   #closed = false
 
   constructor(paths: string | string[], options: WatcherOptions = {}) {
@@ -61,7 +58,7 @@ export class Watcher {
       ignored: options.ignored ?? [],
       ignoreInitial: options.ignoreInitial ?? false,
       recursive: options.recursive ?? true,
-      delay: resolveDelay(options.delay ?? 100),
+      delay: Math.max(0, options.delay ?? 100),
       maxDepth: options.maxDepth ?? Infinity,
       ignoreBinary: options.ignoreBinary ?? true,
     }
@@ -83,105 +80,92 @@ export class Watcher {
   }
 
   off(event: string, handler: (...args: any[]) => void): this {
-    this.#listeners.get(event)?.delete(handler)
+    const handlers = this.#listeners.get(event)
+    if (handlers) {
+      handlers.delete(handler)
+      if (handlers.size === 0) this.#listeners.delete(event)
+    }
     return this
   }
 
   async start(): Promise<void> {
-    if (this.#started) return
-    this.#started = true
+    if (this.#closed) return
+
+    // Initial scan: list existing files
+    let initialAdditions: string[] = []
     try {
-      await this.#poll()
-      this.#initialScanDone = true
-      this.#emit("ready", [])
-      const poll = async () => {
-        try {
-          await this.#poll()
-        } catch (err) {
-          this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
-        }
-        if (!this.#closed) {
-          this.#pollTimer = setTimeout(poll, this.#opts.delay)
+      for (const watchPath of this.#paths) {
+        const pattern = this.#opts.recursive ? "**/*" : "*"
+        const cwd = watchPath
+        const glob = new Bun.Glob(pattern)
+        for (const entry of glob.scanSync({ cwd })) {
+          const fullPath = `${cwd}/${entry}`
+          if (shouldIgnore(fullPath, this.#opts)) continue
+          this.#knownFiles.add(fullPath)
+          if (!this.#opts.ignoreInitial) {
+            initialAdditions.push(fullPath)
+          }
         }
       }
-      this.#pollTimer = setTimeout(poll, this.#opts.delay)
     } catch (err) {
       this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
     }
+
+    // Start native fs.watch on each path
+    try {
+      for (const watchPath of this.#paths) {
+        const w = fsWatch(watchPath, { recursive: this.#opts.recursive }, (event, filename) => {
+          if (this.#closed) return
+          if (!filename) return
+
+          const fullPath = `${watchPath.replace(/\/$/, "")}/${filename.replace(/\\/g, "/")}`
+          if (shouldIgnore(fullPath, this.#opts)) return
+
+          const rel = typeof filename === "string" ? filename.replace(/\\/g, "/") : ""
+          if (!this.#isWithinDepth(rel, this.#opts.maxDepth)) return
+
+          const isKnown = this.#knownFiles.has(fullPath)
+
+          if (event === "rename") {
+            if (isKnown) {
+              this.#knownFiles.delete(fullPath)
+              this.#emit("unlink", [fullPath])
+              this.#emit("all", ["unlink", fullPath])
+            } else {
+              this.#knownFiles.add(fullPath)
+              this.#emit("add", [fullPath])
+              this.#emit("all", ["add", fullPath])
+            }
+          } else if (event === "change") {
+            if (!isKnown) {
+              this.#knownFiles.add(fullPath)
+              this.#emit("add", [fullPath])
+              this.#emit("all", ["add", fullPath])
+            } else {
+              this.#debounce(fullPath)
+            }
+          }
+        })
+        this.#fsWatchers.push(w)
+      }
+    } catch (err) {
+      this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
+    }
+
+    // Defer events so user can register handlers after watch()
+    setTimeout(() => {
+      for (const f of initialAdditions) {
+        this.#emit("add", [f])
+        this.#emit("all", ["add", f])
+      }
+      this.#emit("ready", [])
+    }, 0)
   }
 
-  async #poll(): Promise<void> {
-    const current = new Map<string, FileInfo>()
-
-    for (const watchPath of this.#paths) {
-      const pattern = this.#opts.recursive ? "**/*" : "*"
-      const cwd = watchPath.replace(/\\/g, "/")
-
-      try {
-        const glob = new Bun.Glob(pattern)
-        for await (const entry of glob.scan({ cwd, absolute: true })) {
-          if (!this.#opts.recursive) {
-            const rel = entry.slice(cwd.length + 1)
-            if (rel.includes("/") || rel.includes("\\")) continue
-          }
-          if (this.#shouldIgnore(entry)) continue
-          if (!isWithinDepth(entry.slice(cwd.length + 1), this.#opts.maxDepth)) continue
-
-          try {
-            const file = Bun.file(entry)
-            const exists = await file.exists()
-            if (!exists) continue
-            const stat = await file.stat()
-            if (stat.size === undefined) continue
-
-            current.set(entry, { mtime: stat.mtimeMs ?? 0, size: stat.size })
-          } catch {
-            continue
-          }
-        }
-      } catch (err) {
-        this.#emit("error", [err instanceof Error ? err : new Error(String(err))])
-        continue
-      }
-    }
-
-    for (const [path, info] of current) {
-      if (!this.#files.has(path)) {
-        this.#files.set(path, info)
-        if (!this.#opts.ignoreInitial || this.#initialScanDone) {
-          this.#emit("add", [path])
-          this.#emit("all", ["add", path])
-        }
-      }
-    }
-
-    for (const [path, info] of current) {
-      const old = this.#files.get(path)
-      if (old !== undefined && (info.mtime !== old.mtime || info.size !== old.size)) {
-        this.#files.set(path, info)
-        this.#debounce(path)
-      }
-    }
-
-    for (const [path] of this.#files) {
-      if (!current.has(path)) {
-        this.#files.delete(path)
-        this.#emit("unlink", [path])
-        this.#emit("all", ["unlink", path])
-      }
-    }
-  }
-
-  #shouldIgnore(filePath: string): boolean {
-    for (const pattern of this.#opts.ignored) {
-      if (pattern instanceof RegExp) {
-        if (pattern.test(filePath)) return true
-      } else if (filePath.includes(pattern)) {
-        return true
-      }
-    }
-    if (this.#opts.ignoreBinary && isBinary(filePath)) return true
-    return false
+  #isWithinDepth(relativePath: string, maxDepth: number): boolean {
+    if (maxDepth === Infinity) return true
+    const parts = relativePath.replace(/\\/g, "/").split("/").filter(Boolean)
+    return parts.length <= maxDepth
   }
 
   #debounce(path: string): void {
@@ -213,16 +197,16 @@ export class Watcher {
 
   close(): void {
     this.#closed = true
-    if (this.#pollTimer) {
-      clearTimeout(this.#pollTimer)
-      this.#pollTimer = null
+    for (const w of this.#fsWatchers) {
+      try { w.close() } catch { /* ignore */ }
     }
+    this.#fsWatchers.length = 0
     for (const timer of this.#debounceTimers.values()) {
       clearTimeout(timer)
     }
     this.#debounceTimers.clear()
-    this.#files.clear()
     this.#listeners.clear()
+    this.#knownFiles.clear()
   }
 }
 

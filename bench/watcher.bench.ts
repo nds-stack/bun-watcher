@@ -2,14 +2,11 @@ import { watch as bunWatch } from "../src/index.ts"
 
 const fileCount = 50
 
-function dirs(): string[] {
-  const base = `${import.meta.dir}/../test/fixtures/bw-${Date.now()}`
-  return [0, 1, 2, 3].map(i => {
-    const d = `${base}-${i}`
-    Bun.spawnSync(["mkdir", "-p", d])
-    for (let j = 0; j < fileCount; j++) Bun.write(`${d}/f${j}.txt`, `${j}`)
-    return d
-  })
+function tempDir(i: number): string {
+  const base = `${import.meta.dir}/../test/fixtures/bw-${Date.now()}-${i}`
+  Bun.spawnSync(["mkdir", "-p", base])
+  for (let j = 0; j < fileCount; j++) Bun.write(`${base}/f${j}.txt`, `${j}`)
+  return base
 }
 
 function format(n: number): string {
@@ -19,10 +16,11 @@ function format(n: number): string {
 }
 
 async function main() {
-  const [d1, d2, d3, d4] = dirs()
+  const dirs = [tempDir(0), tempDir(1), tempDir(2), tempDir(3)]
+  const [d1, d2, d3, d4] = dirs
   const results: Record<string, number> = {}
 
-  // bun-watcher
+  // bun-watcher (now native via fs.watch!)
   const r1 = await (async () => {
     const start = performance.now()
     const w = bunWatch(d1, { ignoreInitial: false, delay: 30 })
@@ -51,7 +49,7 @@ async function main() {
     return Math.round(fileCount / ((performance.now() - start) / 1000))
   })()
 
-  // Native
+  // Native Bun.Glob (baseline)
   const r4 = (() => {
     const glob = new Bun.Glob("*")
     let n = 0
@@ -60,7 +58,7 @@ async function main() {
     return Math.round(n / ((performance.now() - start) / 1000))
   })()
 
-  Bun.spawnSync(["rm", "-rf", d1, d2, d3, d4])
+  for (const d of dirs) Bun.spawnSync(["rm", "-rf", d])
 
   const ops: Record<string, number> = {
     "`bun-watcher`": r1,
@@ -71,7 +69,7 @@ async function main() {
   const labels = Object.keys(ops)
   const best = Math.max(...Object.values(ops))
 
-  console.log(`\nBenchmark: bun-watcher (Bun ${Bun.version}, ${fileCount} files)`)
+  console.log(`\nBenchmark: bun-watcher (Bun ${Bun.version}, ${fileCount} files, native fs.watch)`)
   console.log("")
   console.log(`| Operation | ${labels.join(" | ")} |`)
   console.log(`|-----------|${labels.map(() => ":------:|").join("")}`)
