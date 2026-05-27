@@ -4,11 +4,10 @@ dist
 *.tgz
 coverage
 *.lcov
+*.md
+!README.md
+!CHANGELOG.md
 agents/
-AGENTS.md
-PROJECT.md
-RULES.md
-TODO.md
 logs
 *.log
 .env
