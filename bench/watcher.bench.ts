@@ -1,15 +1,18 @@
 import { watch as bunWatch } from "../src/index.ts"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
 
 const iterations = 500
 
 function setupDir(): string {
-  const dir = mkdtempSync("bun-watcher-bench-")
+  const dir = `${import.meta.dir}/../test/fixtures/bun-watcher-bench-${Date.now()}`
+  Bun.spawnSync(["mkdir", "-p", dir])
   for (let i = 0; i < iterations; i++) {
-    writeFileSync(join(dir, `file-${i}.txt`), `content-${i}`)
+    Bun.write(`${dir}/file-${i}.txt`, `content-${i}`)
   }
   return dir
+}
+
+function cleanupDir(dir: string) {
+  Bun.spawnSync(["rm", "-rf", dir])
 }
 
 function format(n: number): string {
@@ -22,6 +25,7 @@ type BenchResult = { name: string; ops: number }
 
 async function runBench(fn: () => Promise<void>): Promise<number> {
   await fn()
+  Bun.gc(true)
   const start = performance.now()
   await fn()
   const elapsed = performance.now() - start
@@ -30,14 +34,12 @@ async function runBench(fn: () => Promise<void>): Promise<number> {
 
 const results: BenchResult[] = []
 
-// --- Initial scan benchmarks ---
-
 async function benchBunWatcher(): Promise<void> {
   const dir = setupDir()
   const w = bunWatch(dir, { ignoreInitial: false, delay: 100 })
   await new Promise<void>((resolve) => w.on("ready", () => resolve()))
   w.close()
-  rmSync(dir, { recursive: true, force: true })
+  cleanupDir(dir)
 }
 
 async function benchChokidar(): Promise<void> {
@@ -51,7 +53,20 @@ async function benchChokidar(): Promise<void> {
     })
     w.on("error", (err) => reject(err))
   })
-  rmSync(dir, { recursive: true, force: true })
+  cleanupDir(dir)
+}
+
+async function benchRabbitWatcher(): Promise<void> {
+  const { watch: rabbitWatch } = await import("@rabbx/watcher")
+  const dir = setupDir()
+  await new Promise<void>((resolve) => {
+    const w = rabbitWatch(dir, { ignoreInitial: false, recursive: true })
+    w.on("ready", () => {
+      w.close()
+      resolve()
+    })
+  })
+  cleanupDir(dir)
 }
 
 async function benchNative(): Promise<void> {
@@ -63,7 +78,7 @@ async function benchNative(): Promise<void> {
     if (!exists) continue
     await file.stat()
   }
-  rmSync(dir, { recursive: true, force: true })
+  cleanupDir(dir)
 }
 
 results.push({
@@ -75,19 +90,31 @@ results.push({
   ops: await runBench(benchChokidar),
 })
 results.push({
+  name: "@rabbx/watcher initial scan",
+  ops: await runBench(benchRabbitWatcher),
+})
+results.push({
   name: "Bun.Glob native scan",
   ops: await runBench(benchNative),
 })
 
-// --- Print results table ---
 const pad = (s: string, n: number) => s.padEnd(n)
 const opPad = Math.max(...results.map((r) => r.name.length))
 
-console.log("\n--- bun-watcher Benchmark ---")
-console.log(`Bun ${Bun.version}, ${iterations} files`)
-console.log("")
-console.log(`${pad("Operation", opPad + 2)} | ${pad("Throughput", 12)}`)
+console.log(`\nBenchmark: bun-watcher (Bun ${Bun.version}, ${iterations} files)`)
+console.log("=".repeat(72))
+console.log(`${pad("Operation", opPad + 2)} | Throughput`)
 console.log(`${"-".repeat(opPad + 2)}-|-${"-".repeat(12)}`)
 for (const r of results) {
-  console.log(`${pad(r.name, opPad + 2)} | ${pad(format(r.ops), 12)} ops/s`)
+  console.log(`${pad(r.name, opPad + 2)} | ${format(r.ops).padStart(8)} ops/s`)
 }
+
+const baseline = results.find(r => r.name === "chokidar initial scan")?.ops ?? 1
+console.log(`\n${"Library".padEnd(opPad + 2)} | vs chokidar`)
+console.log("-".repeat(opPad + 15))
+for (const r of results) {
+  const ratio = ((r.ops / baseline - 1) * 100).toFixed(1)
+  const sign = Number(ratio) > 0 ? "+" : ""
+  console.log(`${pad(r.name, opPad + 2)} | ${sign}${ratio}%`)
+}
+console.log("=".repeat(72))

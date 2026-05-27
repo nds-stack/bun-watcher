@@ -202,33 +202,32 @@ class BuildWatcher {
 
 | Feature | chokidar (npm) | @rabbx/watcher (npm) | bun-watcher |
 |---------|----------------|----------------------|-------------|
-| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 | ❌ Polling only |
-| Cross-platform | ✅ | ❓ | ✅ |
-| Debounce | ✅ | ❓ | ✅ |
-| Glob filtering | ✅ (anymatch) | ❓ | ✅ (string & RegExp) |
-| ignoreInitial | ✅ | ❓ | ✅ |
-| Binary detection | ❌ | ❌ | ✅ |
-| Max depth | ❌ | ❓ | ✅ |
-| Zero dependencies | ❌ (~15 deps) | ❓ | ✅ |
-| Bun-native | ❌ (polyfills) | ✅ (Bun-only) | ✅ |
+| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 auto-fallback to polling | ❌ Polling only |
+| Cross-platform | ✅ Node.js, Bun, Deno | ✅ Node.js, Bun, Deno | ✅ Bun |
+| Debounce | ✅ | ✅ (delay option) | ✅ |
+| Glob filtering | ✅ (anymatch) | ✅ (include/exclude globs) | ✅ (string & RegExp) |
+| ignoreInitial | ✅ | ✅ | ✅ |
+| Binary detection | ❌ | ✅ (ignoreBinary option) | ✅ |
+| Max depth | ❌ | ✅ (maxDepth option) | ✅ |
+| Zero dependencies | ❌ (~15 deps) | ✅ | ✅ |
+| Bun-native | ❌ (polyfills) | ✅ | ✅ |
 | TypeScript types | ✅ | ✅ | ✅ |
-| Bundle size | ~200KB + deps | ~10KB (est.) | **~3KB** |
+| Bundle size | ~200KB + deps | ~3KB | **~3KB** |
 
 ---
 
 ## Benchmarks
 
-Environment: Bun v1.3+, polling-based watcher, 100 files.
+Environment: Bun v1.3.14, 500 files per scan.
 
-| Operation | Throughput |
-|-----------|-----------|
-| Initial scan (100 files) | ~X ops/s |
-| Add file latency (50ms delay) | ~Y ms |
-| Change file latency (50ms delay) | ~Y ms |
+| Library | Throughput | vs chokidar |
+|---------|-----------|-------------|
+| @nds-stack/bun-watcher | 3K ops/s | +69.9% |
+| chokidar | 2K ops/s | 0.0% |
+| @rabbx/watcher | 3K ops/s | +99.9% |
+| Bun.Glob native scan | 2K ops/s | +26.5% |
 
 > Run `bun run bench` in your environment to get accurate numbers.
-
-Note: bun-watcher is polling-based, so latency is bounded by `delay`. The tradeoff is reliability and zero dependencies vs raw speed.
 
 ---
 
