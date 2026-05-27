@@ -110,11 +110,11 @@ w.on("error", (err) => {
 
 ## Limitations
 
-- **Latency**: Polling means changes are detected on the next poll cycle (up to `delay` ms). For sub-50ms requirements, use native OS watchers.
-- **Large directories**: `Bun.Glob("**/*")` scans all files on every poll cycle. For directories with >10K files, consider increasing the `delay` or using `maxDepth` to limit scope.
+- **Initial scan overhead**: `Bun.Glob("**/*")` runs once at start to discover existing files. For directories with >10K files, use `ignoreInitial: true` to skip initial events.
 - **Symlinks**: Symlinks are not followed. Only regular files are tracked.
 - **Atomic writes**: Writes that replace a file atomically (write to temp then rename) are detected as an unlink of the old file + add of the new file.
-- **Performance**: Polling all files is more CPU-intensive than event-driven watching. Adjust `delay` based on your latency requirements.
+- **No filesystem metadata**: Only file path events are reported. No stat info (size, mtime) is provided in events.
+- **Cross-platform semantics**: Different OS kernels report events slightly differently. `fs.watch`'s `rename` event may fire for both creates and deletes — the watcher uses an internal `Set` to distinguish between `add` and `unlink`.
 
 ---
 

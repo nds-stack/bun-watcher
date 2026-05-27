@@ -215,6 +215,9 @@ export class Watcher {
 
 export function watch(paths: string | string[], options?: WatcherOptions): Watcher {
   const w = new Watcher(paths, options)
-  w.start()
+  w.start().catch(() => {
+    // start() catches all errors internally and emits them as "error" events.
+    // This catch prevents unhandled promise rejection from async start().
+  })
   return w
 }
