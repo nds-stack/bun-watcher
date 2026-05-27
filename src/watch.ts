@@ -300,8 +300,8 @@ export class Watcher {
 
   close(): void {
     if (this.#closed) return
-    this.#closed = true
     this.#emit("close", [])
+    this.#closed = true
     for (const w of this.#fsWatchers) {
       try { w.close() } catch { /* ignore */ }
     }
