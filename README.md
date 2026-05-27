@@ -65,6 +65,7 @@ Creates a watcher and starts scanning immediately. Returns a `Watcher` instance.
 | `change` | `(path, stat?)` | File modified (debounced). `stat` provided when `alwaysStat: true`. |
 | `unlink` | `(path)` | File deleted |
 | `ready` | `()` | Initial scan complete |
+| `close` | `()` | Watcher closed via `close()` |
 | `error` | `(err: Error)` | Watcher error |
 
 ### Methods
