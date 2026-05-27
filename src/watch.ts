@@ -218,6 +218,7 @@ export class Watcher {
     if (existing) clearTimeout(existing)
 
     const check = () => {
+      if (this.#closed) return
       const current = this.#statFile(fullPath)
       if (current === null) {
         this.#awaitTimers.delete(fullPath)
@@ -269,6 +270,7 @@ export class Watcher {
     if (existing) clearTimeout(existing)
 
     const timer = setTimeout(() => {
+      if (this.#closed) return
       this.#debounceTimers.delete(path)
       const stat = this.#opts.alwaysStat ? this.#statFile(path) : null
       if (stat) this.#knownFiles.set(path, stat)
@@ -300,8 +302,16 @@ export class Watcher {
 
   close(): void {
     if (this.#closed) return
-    this.#emit("close", [])
     this.#closed = true
+
+    // Emit close directly (bypass #emit's closed check)
+    const closeHandlers = this.#listeners.get("close")
+    if (closeHandlers) {
+      for (const h of closeHandlers) {
+        try { h() } catch { /* ignore */ }
+      }
+      this.#listeners.delete("close")
+    }
     for (const w of this.#fsWatchers) {
       try { w.close() } catch { /* ignore */ }
     }
