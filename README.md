@@ -200,34 +200,34 @@ class BuildWatcher {
 
 ## Comparison Table
 
-| Feature | chokidar (npm) | bun-watcher |
-|---------|----------------|-------------|
-| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | ❌ Polling only |
-| Cross-platform | ✅ | ✅ Bun |
-| Debounce | ✅ | ✅ |
-| Glob filtering | ✅ (anymatch) | ✅ (string & RegExp) |
-| ignoreInitial | ✅ | ✅ |
-| Binary detection | ❌ | ✅ |
-| Max depth | ❌ | ✅ |
-| Zero dependencies | ❌ (~15 deps) | ✅ |
-| Bun-native | ❌ (polyfills) | ✅ |
-| TypeScript types | ✅ | ✅ |
-| Bundle size | ~200KB + deps | **~3KB** |
+| Feature | chokidar (npm) | @rabbx/watcher (npm) | bun-watcher |
+|---------|----------------|----------------------|-------------|
+| Native OS watcher | ✅ kqueue, inotify, FSEvents, polling | 🔄 auto-fallback | ❌ Polling only |
+| Cross-platform | ✅ Node.js, Bun, Deno | ✅ Node.js, Bun, Deno | ✅ Bun |
+| Debounce | ✅ | ✅ | ✅ |
+| Glob filtering | ✅ (anymatch) | ✅ (include/exclude) | ✅ (string & RegExp) |
+| ignoreInitial | ✅ | ✅ | ✅ |
+| Binary detection | ❌ | ✅ | ✅ |
+| Max depth | ❌ | ✅ | ✅ |
+| Zero dependencies | ❌ (~15 deps) | ✅ | ✅ |
+| Bun-native | ❌ (polyfills) | ✅ | ✅ |
+| TypeScript types | ✅ | ✅ | ✅ |
+| Bundle size | ~200KB + deps | ~3KB | **~3KB** |
 
 ---
 
 ## Benchmarks
 
 ### Methodology
-- Initial scan of 500 files on disk
+- Initial scan of **50 files** on disk
 - Warmup: 1 cycle before measurement
 - Hardware: Bun v1.3.14 (Windows 11)
 
 ### Results (ops/s — higher is better)
 
-| Operation | `bun-watcher` | `chokidar` | Native `Bun.Glob` |
-|-----------|:-------------:|:----------:|:-----------------:|
-| Initial scan (500 files) | **1K** 🥇 | 448 | 1K |
+| Operation | `bun-watcher` | `chokidar` | `@rabbx/watcher` | Native `Bun.Glob` |
+|-----------|:-------------:|:----------:|:----------------:|:-----------------:|
+| Initial scan (50 files) | 1K | 528 | 31K | **62K** 🥇 |
 
 *Run `bun run bench` on your hardware to reproduce.*
 
